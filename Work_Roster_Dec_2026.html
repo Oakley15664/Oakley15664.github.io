@@ -151,8 +151,8 @@ const START_DAY = 1;       // 整月皆可排班
 const PRE_HOURS = 0;       // 本月之前沒有累積時數
 const TARGET_HOURS = 25;   // 本月需出勤時數
 const SLOTS = [
-  { name:'早上', time:'7:00-8:00',   noon: true },
-  { name:'中午', time:'12:20-13:20', noon: true }
+  { name:'早', time:'7:00-8:00',   noon: true },
+  { name:'午', time:'12:20-13:20', noon: true }
 ];
 const WD_NAMES = ['(一)','(二)','(三)','(四)','(五)'];
 
@@ -223,7 +223,7 @@ function render() {
       if (kind === 'hol') note += ' · ' + HOLIDAYS[day];
       else if (kind === 'open' && NOTES[day]) note += ' · ' + NOTES[day];
       else if (kind === 'pre') note += ' · 未開始';
-      const html = kind === 'emp' ? '' : `12/${day}<span class="wd">${note}</span>`;
+      const html = kind === 'emp' ? '' : `${day}<span class="wd">${note}</span>`;
       const c = mk('div', cls, html);
       c.style.gridColumn = 'span 2';
       r1.appendChild(c);
