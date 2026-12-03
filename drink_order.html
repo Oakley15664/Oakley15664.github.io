@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>辦公室訂飲料</title>
+<style>
+:root{
+  --bg:#f6f4ef; --card:#ffffff; --ink:#1f2328; --muted:#646b73; --line:#e3ded4;
+  --accent:#b4532a; --accent-ink:#fff; --soft:#fbf1e9; --ok:#2f7d4f; --warn:#a15c00; --err:#b42318;
+  --chip:#f1ece3;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#16181b; --card:#1f2226; --ink:#e8e6e3; --muted:#a0a4aa; --line:#32363c;
+    --accent:#e07a4a; --accent-ink:#1a1a1a; --soft:#2a221d; --ok:#5fbf86; --warn:#e0a24a; --err:#f07167;
+    --chip:#2a2e33;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#16181b; --card:#1f2226; --ink:#e8e6e3; --muted:#a0a4aa; --line:#32363c;
+  --accent:#e07a4a; --accent-ink:#1a1a1a; --soft:#2a221d; --ok:#5fbf86; --warn:#e0a24a; --err:#f07167;
+  --chip:#2a2e33;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif;line-height:1.55}
+.wrap{max-width:980px;margin:0 auto;padding:20px 16px 60px}
+header h1{margin:0 0 4px;font-size:1.6rem}
+header p{margin:0;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:18px}
+.card h2{margin:0 0 12px;font-size:1.15rem;display:flex;align-items:center;gap:8px}
+.step{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:.85rem}
+label{font-size:.9rem;color:var(--muted);display:block;margin-bottom:4px}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit}
+textarea{min-height:110px;resize:vertical}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--chip);color:var(--ink);padding:9px 14px;border-radius:9px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.small{padding:4px 9px;font-size:.85rem}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.row>*{flex:1 1 140px}
+.row>.fit{flex:0 0 auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.muted{color:var(--muted);font-size:.88rem}
+.status{margin-top:10px;font-size:.92rem;min-height:1.2em}
+.status.ok{color:var(--ok)} .status.err{color:var(--err)} .status.work{color:var(--warn)}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.thumbs img{height:90px;border-radius:8px;border:1px solid var(--line)}
+.tablewrap{overflow-x:auto;margin-top:10px}
+table{border-collapse:collapse;width:100%;min-width:620px;font-size:.92rem}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600;white-space:nowrap}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--chip);border-radius:999px;padding:2px 10px;font-size:.85rem}
+.tops{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:4px}
+.tops label{display:flex;gap:4px;align-items:center;color:var(--ink);margin:0}
+.tops input{width:auto}
+.warnrow td{background:var(--soft)}
+.warntxt{color:var(--warn);font-size:.85rem}
+.total{font-size:1.25rem;font-weight:700;text-align:right;margin-top:10px}
+pre.out{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:12px;font-size:.9rem}
+details summary{cursor:pointer;color:var(--muted)}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.hide{display:none!important}
+@media print{.noprint{display:none!important}.card{border:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>☕ 辦公室訂飲料系統</h1>
+  <p>上傳菜單照片 → Claude 自動辨識品項價格 → 大家點單 → 一鍵彙整、算錢、複製到群組。</p>
+</header>
+
+<section class="card noprint">
+  <h2>🔑 Claude API 金鑰</h2>
+  <div class="row">
+    <div><label for="apiKey">Anthropic API Key（只存在你這台瀏覽器，直接從瀏覽器呼叫 Claude）</label>
+      <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off"></div>
+    <div class="fit"><button id="saveKey">儲存</button></div>
+  </div>
+  <p class="muted">沒有金鑰也能按「載入範例菜單」與「範例 6 杯」先試用彙整功能。</p>
+</section>
+
+<section class="card">
+  <h2><span class="step">1</span>上傳菜單，AI 辨識</h2>
+  <div class="row noprint">
+    <div><label for="menuFiles">菜單照片（可多張：正反面）</label>
+      <input id="menuFiles" type="file" accept="image/*" multiple></div>
+    <div class="fit"><button id="recognize" class="primary">AI 辨識菜單</button></div>
+    <div class="fit"><button id="demoMenu">載入範例菜單</button></div>
+  </div>
+  <div class="thumbs" id="thumbs"></div>
+  <div class="status" id="menuStatus"></div>
+  <div id="menuView"></div>
+</section>
+
+<section class="card">
+  <h2><span class="step">2</span>點單</h2>
+  <div class="tabs noprint">
+    <button id="tabForm" class="on">表單點單</button>
+    <button id="tabNL">AI 文字點單（貼群組訊息）</button>
+  </div>
+
+  <div id="paneForm" class="noprint">
+    <div class="grid">
+      <div><label for="fName">姓名</label><input id="fName" placeholder="例：小明"></div>
+      <div><label for="fItem">飲料</label><select id="fItem"></select></div>
+      <div><label for="fSize">容量</label><select id="fSize"></select></div>
+      <div><label for="fSugar">甜度</label><select id="fSugar"></select></div>
+      <div><label for="fIce">冰塊</label><select id="fIce"></select></div>
+      <div><label for="fQty">杯數</label><input id="fQty" type="number" min="1" value="1"></div>
+    </div>
+    <div style="margin-top:8px"><label>加料</label><div class="tops" id="fTops"></div></div>
+    <div class="row" style="margin-top:8px">
+      <div><label for="fNote">備註</label><input id="fNote" placeholder="例：不要吸管"></div>
+      <div class="fit"><button id="addOrder" class="primary">加入訂單</button></div>
+    </div>
+  </div>
+
+  <div id="paneNL" class="noprint hide">
+    <label for="nlText">把大家在群組講的話直接貼上，Claude 會對照菜單整理成訂單（寫錯字、簡稱也可以）</label>
+    <textarea id="nlText" placeholder="小明：珍奶大杯微糖少冰&#10;阿華 四季春 無糖去冰&#10;Amy 紅茶拿鐵 L 半糖 加椰果&#10;我要兩杯綠茶 正常 – 老王"></textarea>
+    <div class="row" style="margin-top:8px">
+      <div class="fit"><button id="parseNL" class="primary">AI 解析加入</button></div>
+    </div>
+  </div>
+  <div class="status" id="orderStatus"></div>
+
+  <div class="row noprint" style="margin-top:6px">
+    <div class="fit"><button id="demoOrders">範例 6 杯</button></div>
+    <div class="fit"><button id="clearOrders">清空訂單</button></div>
+  </div>
+  <div class="tablewrap"><table id="orderTable"></table></div>
+</section>
+
+<section class="card">
+  <h2><span class="step">3</span>彙整結果</h2>
+  <div id="summary" class="muted">還沒有訂單。</div>
+  <div class="row noprint" style="margin-top:12px">
+    <div class="fit"><button id="copyText" class="primary">複製給店家／群組</button></div>
+    <div class="fit"><button id="printBtn">列印</button></div>
+  </div>
+  <details style="margin-top:10px" class="noprint"><summary>純文字預覽</summary><pre class="out" id="plain"></pre></details>
+</section>
+</div>
+
+<script type="module">
+import Anthropic from "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.9.0/+esm";
+
+const MODEL = "claude-opus-5-5";
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch{ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} }
+};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const setStatus = (el, msg, kind="") => { el.textContent = msg; el.className = "status " + kind; };
+
+let menu = store.get("drink.menu", null);
+let orders = store.get("drink.orders", []);
+$("apiKey").value = store.get("drink.key", "");
+$("saveKey").onclick = () => { store.set("drink.key", $("apiKey").value.trim()); setStatus($("menuStatus"), "金鑰已儲存", "ok"); };
+
+function client(){
+  const apiKey = $("apiKey").value.trim();
+  if(!apiKey) throw new Error("請先輸入 Anthropic API Key");
+  return new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+}
+
+/* ---------- Claude call with structured JSON output ---------- */
+async function askClaude(content, schema, system){
+  const res = await client().beta.messages.create({
+    model: MODEL,
+    max_tokens: 16000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    system,
+    output_config: { effort: "medium", format: { type: "json_schema", schema } },
+    messages: [{ role: "user", content }]
+  });
+  if(res.stop_reason === "refusal") throw new Error("Claude 拒絕了這個請求：" + (res.stop_details?.explanation || ""));
+  if(res.stop_reason === "max_tokens") throw new Error("回應太長被截斷，請減少圖片或分次處理");
+  const text = res.content.filter(b => b.type === "text").map(b => b.text).join("");
+  return JSON.parse(text);
+}
+
+/* ---------- Step 1: menu ---------- */
+const MENU_SCHEMA = {
+  type:"object", additionalProperties:false,
+  required:["shop_name","sizes","sugar_options","ice_options","items","toppings"],
+  properties:{
+    shop_name:{type:"string"},
+    sizes:{type:"array",items:{type:"string"}},
+    sugar_options:{type:"array",items:{type:"string"}},
+    ice_options:{type:"array",items:{type:"string"}},
+    items:{type:"array",items:{type:"object",additionalProperties:false,
+      required:["name","category","prices"],
+      properties:{
+        name:{type:"string"}, category:{type:"string"},
+        prices:{type:"array",items:{type:"object",additionalProperties:false,required:["size","price"],
+          properties:{size:{type:"string"},price:{type:"integer"}}}}
+      }}},
+    toppings:{type:"array",items:{type:"object",additionalProperties:false,required:["name","price"],
+      properties:{name:{type:"string"},price:{type:"integer"}}}}
+  }
+};
+const MENU_SYSTEM = `你是飲料店菜單辨識助手。從使用者上傳的菜單照片中，完整抽出每一個飲品。
+規則：
+- name 用菜單上的原文品名（繁體中文），category 用菜單上的分類標題（沒有就寫「其他」）。
+- prices 列出每個容量的價格（新台幣整數）。只有單一價格時 size 填 sizes 裡的唯一容量（通常是「中杯」或「M」）。
+- sizes 用菜單上的容量名稱（例如 中杯/大杯 或 M/L），依小到大排序。
+- sugar_options / ice_options：菜單有寫就照抄；沒寫則用台灣常見選項 sugar: 正常糖,少糖,半糖,微糖,無糖；ice: 正常冰,少冰,微冰,去冰,溫,熱。
+- toppings 是可加購的配料（珍珠、椰果、布丁…）與加價金額。
+- 看不清楚的價格請依同系列推估，不要漏掉品項。`;
+
+async function fileToBlock(file){
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 1568 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  const data = c.toDataURL("image/jpeg", 0.9).split(",")[1];
+  return { type:"image", source:{ type:"base64", media_type:"image/jpeg", data } };
+}
+
+$("menuFiles").onchange = () => {
+  $("thumbs").innerHTML = "";
+  for(const f of $("menuFiles").files){
+    const im = document.createElement("img"); im.src = URL.createObjectURL(f); im.alt = f.name;
+    $("thumbs").appendChild(im);
+  }
+};
+
+$("recognize").onclick = async () => {
+  const files = [...$("menuFiles").files];
+  const st = $("menuStatus");
+  if(!files.length) return setStatus(st, "請先選擇菜單照片", "err");
+  $("recognize").disabled = true;
+  setStatus(st, `Claude 正在讀取 ${files.length} 張菜單…（約 20–60 秒）`, "work");
+  try{
+    const blocks = await Promise.all(files.map(fileToBlock));
+    blocks.push({ type:"text", text:"請辨識這份飲料店菜單，輸出完整品項與價格。" });
+    const m = await askClaude(blocks, MENU_SCHEMA, MENU_SYSTEM);
+    setMenu(m);
+    setStatus(st, `辨識完成：${m.shop_name || "（未知店名）"}，共 ${m.items.length} 項飲品、${m.toppings.length} 種加料`, "ok");
+  }catch(e){ setStatus(st, "辨識失敗：" + e.message, "err"); }
+  finally{ $("recognize").disabled = false; }
+};
+
+const DEMO_MENU = {
+  shop_name:"範例茶飲（示範用）", sizes:["中杯","大杯"],
+  sugar_options:["正常糖","少糖","半糖","微糖","無糖"],
+  ice_options:["正常冰","少冰","微冰","去冰","溫","熱"],
+  items:[
+    {name:"四季春青茶",category:"純茶",prices:[{size:"中杯",price:30},{size:"大杯",price:35}]},
+    {name:"茉莉綠茶",category:"純茶",prices:[{size:"中杯",price:30},{size:"大杯",price:35}]},
+    {name:"阿薩姆紅茶",category:"純茶",prices:[{size:"中杯",price:30},{size:"大杯",price:35}]},
+    {name:"珍珠奶茶",category:"奶茶",prices:[{size:"中杯",price:50},{size:"大杯",price:60}]},
+    {name:"紅茶拿鐵",category:"鮮奶",prices:[{size:"中杯",price:55},{size:"大杯",price:65}]},
+    {name:"黑糖珍珠鮮奶",category:"鮮奶",prices:[{size:"大杯",price:70}]},
+    {name:"多多綠茶",category:"特調",prices:[{size:"中杯",price:45},{size:"大杯",price:55}]},
+    {name:"百香雙響炮",category:"特調",prices:[{size:"大杯",price:60}]}
+  ],
+  toppings:[{name:"珍珠",price:10},{name:"椰果",price:10},{name:"布丁",price:15},{name:"仙草凍",price:10}]
+};
+$("demoMenu").onclick = () => { setMenu(structuredClone(DEMO_MENU)); setStatus($("menuStatus"), "已載入範例菜單", "ok"); };
+
+function setMenu(m){ menu = m; store.set("drink.menu", m); renderMenu(); fillForm(); renderOrders(); }
+
+function renderMenu(){
+  if(!menu){ $("menuView").innerHTML = ""; return; }
+  const sizes = menu.sizes.length ? menu.sizes : ["單一"];
+  let h = `<p><b>${esc(menu.shop_name)}</b>　<span class="muted">價格可直接點擊修正</span></p>
+  <div class="tablewrap"><table><tr><th>分類</th><th>品名</th>${sizes.map(s=>`<th class="num">${esc(s)}</th>`).join("")}</tr>`;
+  menu.items.forEach((it, i) => {
+    h += `<tr><td>${esc(it.category)}</td><td>${esc(it.name)}</td>${sizes.map(s=>{
+      const p = it.prices.find(x=>x.size===s);
+      return `<td class="num" contenteditable="true" data-i="${i}" data-s="${esc(s)}">${p?p.price:""}</td>`;
+    }).join("")}</tr>`;
+  });
+  h += `</table></div><div style="margin-top:10px" class="chips">${menu.toppings.map(t=>`<span class="chip">+${esc(t.name)} $${t.price}</span>`).join("")}</div>`;
+  $("menuView").innerHTML = h;
+  $("menuView").querySelectorAll("td[contenteditable]").forEach(td => td.onblur = () => {
+    const it = menu.items[+td.dataset.i], s = td.dataset.s, v = parseInt(td.textContent, 10);
+    it.prices = it.prices.filter(x => x.size !== s);
+    if(Number.isFinite(v)) it.prices.push({ size:s, price:v });
+    store.set("drink.menu", menu); fillForm(); renderOrders();
+  });
+}
+
+/* ---------- Step 2: orders ---------- */
+const opt = arr => arr.map(v => `<option>${esc(v)}</option>`).join("");
+function fillForm(){
+  if(!menu){ $("fItem").innerHTML = `<option value="">請先辨識菜單</option>`; return; }
+  $("fItem").innerHTML = menu.items.map((it,i)=>`<option value="${i}">${esc(it.name)}</option>`).join("");
+  $("fSugar").innerHTML = opt(menu.sugar_options);
+  $("fIce").innerHTML = opt(menu.ice_options);
+  $("fTops").innerHTML = menu.toppings.map((t,i)=>`<label><input type="checkbox" value="${i}">${esc(t.name)} +${t.price}</label>`).join("") || `<span class="muted">此店無加料</span>`;
+  updateSizes();
+}
+function updateSizes(){
+  const it = menu?.items[+$("fItem").value];
+  $("fSize").innerHTML = it ? it.prices.map(p=>`<option>${esc(p.size)}</option>`).join("") : "";
+}
+$("fItem").onchange = updateSizes;
+
+function priceOf(o){
+  const it = menu?.items.find(x => x.name === o.item);
+  if(!it) return null;
+  const p = it.prices.find(x => x.size === o.size) || (it.prices.length === 1 ? it.prices[0] : null);
+  if(!p) return null;
+  const tops = o.toppings.reduce((s, n) => s + (menu.toppings.find(t => t.name === n)?.price || 0), 0);
+  return (p.price + tops) * o.qty;
+}
+
+$("addOrder").onclick = () => {
+  if(!menu) return setStatus($("orderStatus"), "請先辨識或載入菜單", "err");
+  const name = $("fName").value.trim();
+  if(!name) return setStatus($("orderStatus"), "請填姓名", "err");
+  const tops = [...$("fTops").querySelectorAll("input:checked")].map(c => menu.toppings[+c.value].name);
+  orders.push({ person:name, item:menu.items[+$("fItem").value].name, size:$("fSize").value,
+    sugar:$("fSugar").value, ice:$("fIce").value, toppings:tops,
+    qty:Math.max(1, parseInt($("fQty").value,10) || 1), note:$("fNote").value.trim(), warning:"" });
+  $("fName").value = ""; $("fNote").value = ""; $("fQty").value = 1;
+  $("fTops").querySelectorAll("input").forEach(c => c.checked = false);
+  saveOrders(); setStatus($("orderStatus"), `已加入 ${name} 的訂單`, "ok");
+};
+
+const ORDER_SCHEMA = {
+  type:"object", additionalProperties:false, required:["orders"],
+  properties:{ orders:{ type:"array", items:{ type:"object", additionalProperties:false,
+    required:["person","item","size","sugar","ice","toppings","qty","note","warning"],
+    properties:{
+      person:{type:"string"}, item:{type:"string"}, size:{type:"string"}, sugar:{type:"string"},
+      ice:{type:"string"}, toppings:{type:"array",items:{type:"string"}}, qty:{type:"integer"},
+      note:{type:"string"}, warning:{type:"string"}
+    }}}}
+};
+function orderSystem(){
+  return `你是辦公室訂飲料的點單整理員。把同事的口語留言整理成訂單，只能使用下面菜單上的名稱。
+菜單（JSON）：${JSON.stringify(menu)}
+規則：
+- item 必須「一字不差」等於菜單 items 的 name；簡稱/錯字要對應到最接近的品項（例：珍奶→珍珠奶茶）。
+- size 必須是該品項 prices 裡有的 size；L/大→大杯、M/中→中杯；沒說就用該品項最小的容量。
+- sugar 必須是 sugar_options 之一（例：一分糖/微→微糖、半→半糖、無/不要糖→無糖）；沒說用第一個選項。
+- ice 必須是 ice_options 之一；沒說用第一個選項。
+- toppings 只能是菜單 toppings 的 name。
+- qty 杯數，預設 1。person 是點單人姓名，找不到寫「未具名」。
+- 無法對應或有疑慮（品項不存在、容量不提供、意思不清）時，仍給出最合理的選擇，並在 warning 用一句中文說明；沒問題 warning 留空字串。
+- 其他特殊要求放 note。`;
+}
+$("parseNL").onclick = async () => {
+  const st = $("orderStatus"), text = $("nlText").value.trim();
+  if(!menu) return setStatus(st, "請先辨識或載入菜單", "err");
+  if(!text) return setStatus(st, "請貼上點單文字", "err");
+  $("parseNL").disabled = true; setStatus(st, "Claude 正在整理訂單…", "work");
+  try{
+    const r = await askClaude([{ type:"text", text }], ORDER_SCHEMA, orderSystem());
+    r.orders.forEach(o => o.qty = Math.max(1, o.qty || 1));
+    orders.push(...r.orders); saveOrders();
+    const w = r.orders.filter(o => o.warning).length;
+    setStatus(st, `已加入 ${r.orders.length} 筆` + (w ? `，其中 ${w} 筆有提醒，請確認黃色列` : ""), w ? "work" : "ok");
+    $("nlText").value = "";
+  }catch(e){ setStatus(st, "解析失敗：" + e.message, "err"); }
+  finally{ $("parseNL").disabled = false; }
+};
+
+$("tabForm").onclick = () => tab(true);
+$("tabNL").onclick = () => tab(false);
+function tab(form){
+  $("paneForm").classList.toggle("hide", !form); $("paneNL").classList.toggle("hide", form);
+  $("tabForm").classList.toggle("on", form); $("tabNL").classList.toggle("on", !form);
+}
+
+$("demoOrders").onclick = () => {
+  if(!menu) setMenu(structuredClone(DEMO_MENU));
+  const it = menu.items, S = menu.sugar_options, I = menu.ice_options;
+  const pick = i => it[i % it.length];
+  const big = x => x.prices[x.prices.length-1].size;
+  const demo = [
+    ["小明", pick(3), S[3] ?? S[0], I[1] ?? I[0], []],
+    ["阿華", pick(0), S[4] ?? S[0], I[3] ?? I[0], []],
+    ["Amy",  pick(4), S[2] ?? S[0], I[1] ?? I[0], menu.toppings[1] ? [menu.toppings[1].name] : []],
+    ["老王", pick(3), S[3] ?? S[0], I[1] ?? I[0], []],
+    ["小美", pick(6), S[1] ?? S[0], I[2] ?? I[0], []],
+    ["主管", pick(1), S[4] ?? S[0], I[4] ?? I[0], []]
+  ];
+  demo.forEach(([person, x, sugar, ice, toppings]) =>
+    orders.push({ person, item:x.name, size:big(x), sugar, ice, toppings, qty:1, note:"", warning:"" }));
+  saveOrders(); setStatus($("orderStatus"), "已加入 6 杯範例訂單", "ok");
+};
+$("clearOrders").onclick = () => { if(confirm("確定清空所有訂單？")){ orders = []; saveOrders(); } };
+
+function saveOrders(){ store.set("drink.orders", orders); renderOrders(); }
+
+function renderOrders(){
+  const t = $("orderTable");
+  if(!orders.length){ t.innerHTML = ""; renderSummary(); return; }
+  let h = `<tr><th>#</th><th>姓名</th><th>飲料</th><th>容量</th><th>甜度</th><th>冰塊</th><th>加料</th><th class="num">杯</th><th class="num">金額</th><th class="noprint"></th></tr>`;
+  orders.forEach((o, i) => {
+    const p = priceOf(o);
+    h += `<tr class="${o.warning || p===null ? "warnrow" : ""}"><td>${i+1}</td><td>${esc(o.person)}</td>
+      <td>${esc(o.item)}${o.note?`<div class="muted">${esc(o.note)}</div>`:""}${o.warning?`<div class="warntxt">⚠ ${esc(o.warning)}</div>`:""}${p===null?`<div class="warntxt">⚠ 菜單找不到此品項/容量的價格</div>`:""}</td>
+      <td>${esc(o.size)}</td><td><b>${esc(o.sugar)}</b></td><td>${esc(o.ice)}</td><td>${esc(o.toppings.join("、"))}</td>
+      <td class="num">${o.qty}</td><td class="num">${p===null?"?":"$"+p}</td>
+      <td class="noprint"><button class="small" data-del="${i}">刪除</button></td></tr>`;
+  });
+  t.innerHTML = h;
+  t.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { orders.splice(+b.dataset.del, 1); saveOrders(); });
+  renderSummary();
+}
+
+/* ---------- Step 3: summary ---------- */
+function renderSummary(){
+  if(!orders.length){ $("summary").innerHTML = "還沒有訂單。"; $("plain").textContent = ""; return; }
+  const groups = new Map();
+  for(const o of orders){
+    const key = [o.item, o.size, o.sugar, o.ice, [...o.toppings].sort().join("+"), o.note].join("|");
+    if(!groups.has(key)) groups.set(key, { ...o, qty:0, people:[], price:0 });
+    const g = groups.get(key);
+    g.qty += o.qty; g.people.push(o.qty > 1 ? `${o.person}×${o.qty}` : o.person);
+    g.price += priceOf(o) ?? 0;
+  }
+  const byItem = [...groups.values()].sort((a,b) => a.item.localeCompare(b.item, "zh-Hant") || a.size.localeCompare(b.size));
+  const persons = new Map();
+  for(const o of orders) persons.set(o.person, (persons.get(o.person) || 0) + (priceOf(o) ?? 0));
+  const cups = orders.reduce((s,o) => s + o.qty, 0);
+  const total = orders.reduce((s,o) => s + (priceOf(o) ?? 0), 0);
+  const unknown = orders.filter(o => priceOf(o) === null).length;
+
+  let h = `<div class="tablewrap"><table><tr><th>飲料</th><th>容量</th><th>甜度</th><th>冰塊</th><th>加料／備註</th><th class="num">杯數</th><th class="num">小計</th><th>誰的</th></tr>`;
+  byItem.forEach(g => h += `<tr><td>${esc(g.item)}</td><td>${esc(g.size)}</td><td><b>${esc(g.sugar)}</b></td><td>${esc(g.ice)}</td>
+    <td>${esc([g.toppings.join("、"), g.note].filter(Boolean).join("；"))}</td><td class="num">${g.qty}</td><td class="num">$${g.price}</td><td>${esc(g.people.join("、"))}</td></tr>`);
+  h += `</table></div><h3 style="margin:16px 0 6px;font-size:1rem">每人應付</h3><div class="chips">${
+    [...persons].map(([n,v]) => `<span class="chip">${esc(n)} $${v}</span>`).join("")}</div>
+    <div class="total">共 ${cups} 杯，總計 $${total}</div>${unknown?`<p class="warntxt">⚠ 有 ${unknown} 筆價格未知，未計入總額</p>`:""}`;
+  $("summary").innerHTML = h;
+
+  const lines = [`【${menu?.shop_name || "飲料"}】訂單 共${cups}杯 $${total}`, ""];
+  byItem.forEach(g => lines.push(`${g.item} ${g.size} ${g.sugar}${g.ice}${g.toppings.length?" 加"+g.toppings.join("、"):""}${g.note?"（"+g.note+"）":""} ×${g.qty}`));
+  lines.push("", "— 收錢明細 —");
+  persons.forEach((v, n) => lines.push(`${n} $${v}` + (orders.some(o => o.person === n && priceOf(o) === null) ? "（另有品項價格未知）" : "")));
+  if(unknown) lines.push(`※ 有 ${unknown} 筆價格未知，未計入總額`);
+  $("plain").textContent = lines.join("\n");
+}
+
+$("copyText").onclick = async () => {
+  try{ await navigator.clipboard.writeText($("plain").textContent); $("copyText").textContent = "已複製 ✓"; }
+  catch{ $("copyText").textContent = "請手動從預覽複製"; }
+  setTimeout(() => $("copyText").textContent = "複製給店家／群組", 1800);
+};
+$("printBtn").onclick = () => window.print();
+
+renderMenu(); fillForm(); renderOrders();
+</script>
+</body>
+</html>
