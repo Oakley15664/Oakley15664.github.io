@@ -24,7 +24,8 @@
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif;line-height:1.55}
-.wrap{max-width:980px;margin:0 auto;padding:20px 16px 60px}
+.wrap{max-width:980px;margin:0 auto;padding-block:20px 60px;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px))}
+[hidden]{display:none!important}
 header h1{margin:0 0 4px;font-size:1.6rem}
 header p{margin:0;color:var(--muted)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:18px}
@@ -74,14 +75,15 @@ details summary{cursor:pointer;color:var(--muted)}
   <p>上傳菜單照片 → Claude 自動辨識品項價格 → 大家點單 → 一鍵彙整、算錢、複製到群組。</p>
 </header>
 
-<section class="card noprint">
+<p class="status ok" id="modeNote" hidden>✓ 已連上你的 Claude 帳號：AI 辨識會使用你自己的 Claude 額度，不需要 API 金鑰。第一次使用時會詢問是否允許。</p>
+<section class="card noprint" id="keyCard">
   <h2>🔑 Claude API 金鑰</h2>
   <div class="row">
     <div><label for="apiKey">Anthropic API Key（只存在你這台瀏覽器，直接從瀏覽器呼叫 Claude）</label>
       <input id="apiKey" type="password" placeholder="sk-ant-..." autocomplete="off"></div>
     <div class="fit"><button id="saveKey">儲存</button></div>
   </div>
-  <p class="muted">沒有金鑰也能按「載入範例菜單」與「範例 6 杯」先試用彙整功能。</p>
+  <p class="muted">沒有金鑰？在 claude.ai 開啟本頁的 Artifact 版本即可用你的 Claude 帳號辨識。也可以先按「載入範例菜單」與「範例 6 杯」試用彙整功能。</p>
 </section>
 
 <section class="card">
@@ -148,9 +150,9 @@ details summary{cursor:pointer;color:var(--muted)}
 </div>
 
 <script type="module">
-import Anthropic from "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.9.0/+esm";
-
+const SDK_URL = "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.9.0/+esm";
 const MODEL = "claude-opus-5-5";
+let sample = null;   // claude.ai Artifact mode: uses the viewer's own Claude account, no API key
 const $ = id => document.getElementById(id);
 const store = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch{ return d; } },
@@ -164,15 +166,49 @@ let orders = store.get("drink.orders", []);
 $("apiKey").value = store.get("drink.key", "");
 $("saveKey").onclick = () => { store.set("drink.key", $("apiKey").value.trim()); setStatus($("menuStatus"), "金鑰已儲存", "ok"); };
 
-function client(){
+if(window.claude?.use){
+  window.claude.use("sample").then(s => {
+    if(!s) return;
+    sample = s;
+    $("keyCard").hidden = true;
+    $("modeNote").hidden = false;
+    $("printBtn").hidden = true;
+  }).catch(() => {});
+}
+
+async function client(){
   const apiKey = $("apiKey").value.trim();
-  if(!apiKey) throw new Error("請先輸入 Anthropic API Key");
+  if(!apiKey) throw new Error("請先輸入 Anthropic API Key（或改在 claude.ai 上開啟此頁，就不需要金鑰）");
+  const { default: Anthropic } = await import(SDK_URL);
   return new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
 }
 
-/* ---------- Claude call with structured JSON output ---------- */
-async function askClaude(content, schema, system){
-  const res = await client().beta.messages.create({
+const SAMPLE_ERR = {
+  not_granted:"你沒有允許此頁使用 Claude；重新整理頁面後再按一次並選「允許」",
+  rate_limited:"使用量已達上限或太頻繁，請稍後再試",
+  session_expired:"Claude 登入已過期，請重新登入 claude.ai",
+  sampling_disabled:"你的帳號目前無法從頁面使用 Claude",
+  image_rejected:"圖片格式不支援或太大，請換一張（JPG/PNG）",
+  images_unavailable:"這個檢視方式不能傳圖片給 Claude",
+  refused:"Claude 拒絕了這個請求，請換個內容",
+  invalid_json:"Claude 回覆格式不正確，請再按一次",
+  empty_completion:"Claude 沒有回覆內容，請再試一次"
+};
+
+/* ---------- Claude call returning JSON ----------
+   images: File[] ; text: user content ; system: instructions */
+async function askClaude({ system, text, images = [] }, schema){
+  if(sample){
+    const prompt = `${system}\n\n請只回覆一個 JSON 物件，符合這個 JSON Schema（所有欄位都必須有）：\n${JSON.stringify(schema)}\n\n---\n${text}`;
+    try{
+      return await sample.json(prompt, images.length ? { images, modelTier:"default", cache:false } : { modelTier:"default", cache:false });
+    }catch(e){
+      throw new Error(SAMPLE_ERR[e?.code] || e?.message || "Claude 暫時無法回應，請再試一次");
+    }
+  }
+  const content = await Promise.all(images.map(fileToBlock));
+  content.push({ type:"text", text });
+  const res = await (await client()).beta.messages.create({
     model: MODEL,
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
@@ -183,8 +219,8 @@ async function askClaude(content, schema, system){
   });
   if(res.stop_reason === "refusal") throw new Error("Claude 拒絕了這個請求：" + (res.stop_details?.explanation || ""));
   if(res.stop_reason === "max_tokens") throw new Error("回應太長被截斷，請減少圖片或分次處理");
-  const text = res.content.filter(b => b.type === "text").map(b => b.text).join("");
-  return JSON.parse(text);
+  const out = res.content.filter(b => b.type === "text").map(b => b.text).join("");
+  return JSON.parse(out);
 }
 
 /* ---------- Step 1: menu ---------- */
@@ -241,9 +277,8 @@ $("recognize").onclick = async () => {
   $("recognize").disabled = true;
   setStatus(st, `Claude 正在讀取 ${files.length} 張菜單…（約 20–60 秒）`, "work");
   try{
-    const blocks = await Promise.all(files.map(fileToBlock));
-    blocks.push({ type:"text", text:"請辨識這份飲料店菜單，輸出完整品項與價格。" });
-    const m = await askClaude(blocks, MENU_SCHEMA, MENU_SYSTEM);
+    const m = normalizeMenu(await askClaude({ system:MENU_SYSTEM, text:"請辨識這份飲料店菜單，輸出完整品項與價格。", images:files }, MENU_SCHEMA));
+    if(!m.items.length) throw new Error("沒有辨識到任何飲品，請換一張更清楚的照片");
     setMenu(m);
     setStatus(st, `辨識完成：${m.shop_name || "（未知店名）"}，共 ${m.items.length} 項飲品、${m.toppings.length} 種加料`, "ok");
   }catch(e){ setStatus(st, "辨識失敗：" + e.message, "err"); }
@@ -267,6 +302,29 @@ const DEMO_MENU = {
   toppings:[{name:"珍珠",price:10},{name:"椰果",price:10},{name:"布丁",price:15},{name:"仙草凍",price:10}]
 };
 $("demoMenu").onclick = () => { setMenu(structuredClone(DEMO_MENU)); setStatus($("menuStatus"), "已載入範例菜單", "ok"); };
+
+const arr = v => Array.isArray(v) ? v : [];
+const int = v => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : 0; };
+function normalizeMenu(m){
+  const items = arr(m?.items).filter(it => it && it.name).map(it => ({
+    name:String(it.name), category:String(it.category || "其他"),
+    prices:arr(it.prices).filter(p => p && p.size).map(p => ({ size:String(p.size), price:int(p.price) }))
+  }));
+  const sizes = arr(m?.sizes).map(String);
+  items.forEach(it => it.prices.forEach(p => { if(!sizes.includes(p.size)) sizes.push(p.size); }));
+  return {
+    shop_name:String(m?.shop_name || ""), sizes,
+    sugar_options: arr(m?.sugar_options).length ? arr(m.sugar_options).map(String) : ["正常糖","少糖","半糖","微糖","無糖"],
+    ice_options: arr(m?.ice_options).length ? arr(m.ice_options).map(String) : ["正常冰","少冰","微冰","去冰","溫","熱"],
+    items,
+    toppings: arr(m?.toppings).filter(t => t && t.name).map(t => ({ name:String(t.name), price:int(t.price) }))
+  };
+}
+function normalizeOrder(o){
+  return { person:String(o?.person || "未具名"), item:String(o?.item || ""), size:String(o?.size || ""),
+    sugar:String(o?.sugar || ""), ice:String(o?.ice || ""), toppings:arr(o?.toppings).map(String),
+    qty:Math.max(1, int(o?.qty) || 1), note:String(o?.note || ""), warning:String(o?.warning || "") };
+}
 
 function setMenu(m){ menu = m; store.set("drink.menu", m); renderMenu(); fillForm(); renderOrders(); }
 
@@ -358,8 +416,8 @@ $("parseNL").onclick = async () => {
   if(!text) return setStatus(st, "請貼上點單文字", "err");
   $("parseNL").disabled = true; setStatus(st, "Claude 正在整理訂單…", "work");
   try{
-    const r = await askClaude([{ type:"text", text }], ORDER_SCHEMA, orderSystem());
-    r.orders.forEach(o => o.qty = Math.max(1, o.qty || 1));
+    const r = await askClaude({ system:orderSystem(), text }, ORDER_SCHEMA);
+    r.orders = (Array.isArray(r?.orders) ? r.orders : []).map(normalizeOrder);
     orders.push(...r.orders); saveOrders();
     const w = r.orders.filter(o => o.warning).length;
     setStatus(st, `已加入 ${r.orders.length} 筆` + (w ? `，其中 ${w} 筆有提醒，請確認黃色列` : ""), w ? "work" : "ok");
@@ -392,7 +450,16 @@ $("demoOrders").onclick = () => {
     orders.push({ person, item:x.name, size:big(x), sugar, ice, toppings, qty:1, note:"", warning:"" }));
   saveOrders(); setStatus($("orderStatus"), "已加入 6 杯範例訂單", "ok");
 };
-$("clearOrders").onclick = () => { if(confirm("確定清空所有訂單？")){ orders = []; saveOrders(); } };
+let clearArmed = null;
+$("clearOrders").onclick = () => {
+  if(!clearArmed){
+    $("clearOrders").textContent = "再按一次確定清空";
+    clearArmed = setTimeout(() => { clearArmed = null; $("clearOrders").textContent = "清空訂單"; }, 3000);
+    return;
+  }
+  clearTimeout(clearArmed); clearArmed = null; $("clearOrders").textContent = "清空訂單";
+  orders = []; saveOrders(); setStatus($("orderStatus"), "已清空訂單", "ok");
+};
 
 function saveOrders(){ store.set("drink.orders", orders); renderOrders(); }
 
